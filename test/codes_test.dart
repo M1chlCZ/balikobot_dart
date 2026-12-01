@@ -5,6 +5,12 @@ void main() {
   group('Carrier', () {
     test('constant round-trips as the wire value', () {
       expect(Carrier.ppl.toString(), 'ppl');
+      expect(Carrier.dsv.toString(), 'dsv');
+      expect(Carrier.dbschenker, Carrier.dsv);
+    });
+
+    test('fromString migrates dbschenker to dsv', () {
+      expect(Carrier.fromString(' DBSChenker '), Carrier.dsv);
     });
 
     test('fromString trims and lowercases a custom value', () {

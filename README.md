@@ -91,13 +91,30 @@ The `example/main.dart` file holds the same code.
 | `carrierCapabilities` | `GET` the discovery endpoints | Discovers the contracted carriers and services |
 | `resolveBranchId` | none | Chooses the branch id or the branch zip for an ADD request |
 
+### DSV replaces DB Schenker
+
+Balíkobot retires `/dbschenker/*` on 2027-09-18. The `/dsv/*` URL set has the
+same attributes and behavior. `Carrier.dsv` is the new code;
+`Carrier.dbschenker` is a deprecated alias, and
+`Carrier.fromString('dbschenker')` normalizes to `dsv`.
+
+### Pošta bez hranic from 2027-01-01
+
+- Use `branches` for pickup points; deleted places disappear within hours.
+- `resolveBranchId` returns the real branch ID for Česká pošta service `10`
+  (Balík na poštu). Its other services and Slovenská pošta keep the branch ZIP.
+- Unsupported service, country, COD and add-on combinations are rejected by
+  the provider. Use `activatedServices`, `countries` and `branches` for the
+  current offer instead of caching it permanently.
+- A pickup point must be in the recipient country.
+
 ## Codes
 
 Carrier, currency and country values are typed, not plain strings.
 
 | Type | Format | Common constants |
 | --- | --- | --- |
-| `Carrier` | `^[a-z0-9]{2,32}$` | `ppl`, `dpd`, `dpdcz`, `dpdsk`, `geis`, `gls`, `intime`, `cp`, `ceskaposta`, `balikovna`, `zasilkovna`, `sp`, `ulozenka` |
+| `Carrier` | `^[a-z0-9]{2,32}$` | `dsv`, `ppl`, `dpd`, `dpdcz`, `dpdsk`, `geis`, `gls`, `intime`, `cp`, `ceskaposta`, `balikovna`, `zasilkovna`, `sp`, `ulozenka` |
 | `Currency` | ISO 4217 `^[A-Z]{3}$` | `czk`, `eur`, `usd`, `gbp`, `pln`, `huf`, `ron`, `bgn`, `hrk`, `chf`, `nok`, `sek`, `dkk` |
 | `Country` | ISO 3166-1 alpha-2 `^[A-Z]{2}$` | EU member states plus `gb`, `ch`, `no`, `isIceland`, `li`, `ua`, `rs`, `ba`, `me`, `mk`, `al`, `tr`, `us`, `ca` |
 

@@ -1,3 +1,12 @@
+## [0.4.0] - 2026-12-01
+
+- `Carrier.dsv` for the `/dsv/*` URL set that replaces `/dbschenker/*` on
+  2027-09-18. `Carrier.dbschenker` is a deprecated alias, and
+  `Carrier.fromString('dbschenker')` normalizes to `dsv`.
+- `resolveBranchId` returns the stored branch ID for Česká pošta service `10`;
+  the other Česká pošta services and Slovenská pošta keep the branch ZIP.
+- README notes for the Pošta bez hranic offer from 2027-01-01.
+
 ## [0.3.1] - 2026-11-16
 
 - `addPackage` reports a matching package's `carrier_error` as

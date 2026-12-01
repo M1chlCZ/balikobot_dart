@@ -1048,7 +1048,10 @@ void main() {
       expect(resolveBranchId(Carrier.ppl, '1', 'KM123', ''), '123');
       expect(resolveBranchId(Carrier.ppl, '1', '456', ''), '456');
       expect(resolveBranchId(Carrier.cp, 'NP', 'ignored', '130 00'), '13000');
+      expect(resolveBranchId(Carrier.cp, '10', '1078', '130 00'), '1078');
+      expect(resolveBranchId(Carrier.cp, '9', '1078', '130 00'), '13000');
       expect(resolveBranchId(Carrier.sp, 'NP', 'ignored', '811 01'), '81101');
+      expect(resolveBranchId(Carrier.dsv, '1', 'branch-1', '130 00'), 'branch-1');
       expect(
         resolveBranchId(Carrier.ulozenka, 'CP_NP', 'ignored', '130 00'),
         '13000',

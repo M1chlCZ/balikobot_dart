@@ -6,6 +6,13 @@ class Carrier {
   /// Creates a carrier code with the given wire [value].
   const Carrier(this.value);
 
+  /// The DSV carrier. It replaces the former DB Schenker slug; the provider
+  /// retires `/dbschenker/*` on 2027-09-18.
+  static const Carrier dsv = Carrier('dsv');
+
+  /// The former DB Schenker carrier. Deprecated alias of [dsv].
+  static const Carrier dbschenker = dsv;
+
   /// The PPL carrier.
   static const Carrier ppl = Carrier('ppl');
 
@@ -53,7 +60,10 @@ class Carrier {
   /// This method trims and lowercases the value. A malformed value throws a
   /// [FormatException].
   static Carrier fromString(String value) {
-    final normalized = value.trim().toLowerCase();
+    var normalized = value.trim().toLowerCase();
+    if (normalized == 'dbschenker') {
+      normalized = dsv.value;
+    }
     if (!_pattern.hasMatch(normalized)) {
       throw FormatException('carrier: "$value" is not a valid carrier code');
     }

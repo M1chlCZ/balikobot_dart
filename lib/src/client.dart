@@ -1418,6 +1418,10 @@ String resolveBranchId(
 ) {
   switch (carrier.value) {
     case 'cp':
+      if (service == '10') {
+        return branchId;
+      }
+      return branchZip.replaceAll(' ', '');
     case 'sp':
       return branchZip.replaceAll(' ', '');
     case 'ulozenka':
