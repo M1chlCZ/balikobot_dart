@@ -1436,6 +1436,8 @@ String resolveBranchId(
   }
 }
 
+/// Builds the BRANCHES route. Balíkobot retires the separate ZIPCODES method
+/// on 2027-02-01; branch and postal-code data must keep coming from BRANCHES.
 (String, bool) _branchesPath(Carrier carrier, String service, Country country) {
   final path = '/${carrier.value}/branches/service/$service';
   switch (carrier.value) {
