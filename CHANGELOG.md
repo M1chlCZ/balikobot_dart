@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.1
 
 - The README and the branch path helper document that `ZIPCODES` is not
   implemented. Balíkobot retires the method for all carriers on 2027-02-01;
