@@ -717,6 +717,98 @@ String? _labelPrefix(String? mediaType, bool multiple) {
   }
 }
 
+String _labelFilename(String? disposition, String labelUrl, String mediaType) {
+  final fromHeader = _dispositionFilename(disposition);
+  if (fromHeader != null) {
+    return fromHeader;
+  }
+  final fromUrl = _urlFilename(labelUrl);
+  if (fromUrl != null) {
+    return fromUrl;
+  }
+  return _defaultLabelFilename(mediaType);
+}
+
+String? _dispositionFilename(String? value) {
+  if (value == null) {
+    return null;
+  }
+  for (final parameter in value.split(';').skip(1)) {
+    final separator = parameter.indexOf('=');
+    if (separator <= 0) {
+      continue;
+    }
+    if (parameter.substring(0, separator).trim().toLowerCase() != 'filename') {
+      continue;
+    }
+    var raw = parameter.substring(separator + 1).trim();
+    if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+      raw = raw.substring(1, raw.length - 1);
+    }
+    final name = _safeFilename(raw);
+    if (name != null) {
+      return name;
+    }
+  }
+  return null;
+}
+
+String? _urlFilename(String labelUrl) {
+  final parsed = Uri.tryParse(labelUrl);
+  if (parsed == null || parsed.path.endsWith('/')) {
+    return null;
+  }
+  for (final segment in parsed.pathSegments.reversed) {
+    if (segment.isEmpty) {
+      continue;
+    }
+    return _safeFilename(segment);
+  }
+  return null;
+}
+
+String? _safeFilename(String value) {
+  final parts = value.trim().split(RegExp(r'[/\\]'));
+  final name = parts.last;
+  if (name.isEmpty ||
+      name == '.' ||
+      name == '..' ||
+      utf8.encode(name).length > _labelFilenameLimit ||
+      name.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+    return null;
+  }
+  return name;
+}
+
+String _defaultLabelFilename(String mediaType) {
+  switch (mediaType) {
+    case _zplMediaType:
+      return 'label.zpl';
+    case _zipMediaType:
+      return 'labels.zip';
+    default:
+      return 'label.pdf';
+  }
+}
+
+class _LabelInvalidBody implements Exception {
+  const _LabelInvalidBody();
+}
+
+class _LabelLimitFailure implements Exception {
+  const _LabelLimitFailure();
+}
+
+class _LabelTimeoutFailure implements Exception {
+  const _LabelTimeoutFailure();
+}
+
+class _LabelStreamFailure implements Exception {
+  const _LabelStreamFailure(this.error);
+
+  final Object error;
+}
+
 class _BranchWire {
   const _BranchWire({
     required this.type,
@@ -1613,6 +1705,7 @@ const int _zipLimit = 16;
 const int _addFieldLimit = 255;
 const int _identifierLimit = 100;
 const int _labelResponseLimit = 4 << 20;
+const int _labelFilenameLimit = 255;
 const int _labelsPackageLimit = 1000;
 const int _trackingBatchLimit = 1000;
 const int _trackReferenceModulus = 10000000000;

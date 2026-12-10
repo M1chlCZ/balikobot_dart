@@ -156,6 +156,22 @@ class AddPackageResult {
   final String labelUrl;
 }
 
+/// The metadata of a label body written into an `IOSink`.
+class LabelDownload {
+  /// Creates label download metadata.
+  const LabelDownload({required this.filename, required this.contentType});
+
+  /// The file name for the body.
+  ///
+  /// It comes from the `Content-Disposition` header, from the last path
+  /// segment of the label URL or from the media type. It never contains a path
+  /// separator or a control character.
+  final String filename;
+
+  /// The media type the provider declared for the body.
+  final String contentType;
+}
+
 /// One open package entry returned by OVERVIEW.
 class OverviewPackage {
   /// Creates an overview package.

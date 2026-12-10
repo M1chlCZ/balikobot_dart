@@ -582,6 +582,198 @@ class BalikobotClient {
     );
   }
 
+  /// Streams a provider label URL into [sink] server-to-server.
+  ///
+  /// The same safety checks as [downloadLabel] apply: the URL host must pass
+  /// the label host allowlist, the declared media type must be
+  /// `application/pdf` or `application/zpl`, the body must start with the
+  /// matching magic prefix, and the body is limited to the fixed 4 MiB label
+  /// limit. The prefix is validated before the first byte reaches [sink], but
+  /// a cap violation or a mid-stream failure can leave partial output, so
+  /// callers that need all-or-nothing output must use [downloadLabel]. A
+  /// failure of [sink] is propagated unchanged. The method flushes [sink] but
+  /// never closes it. An invalid [labelUrl] throws a [BalikobotException] with
+  /// [BalikobotError.invalidRequest] before the client sends any request.
+  /// [timeout] overrides the configured request timeout for this call.
+  Future<LabelDownload> downloadLabelTo(
+    String labelUrl,
+    IOSink sink, {
+    Duration? timeout,
+  }) async {
+    if (!_validLabelUrl(labelUrl)) {
+      throw _error(BalikobotError.invalidRequest);
+    }
+    return _streamLabel(
+      labelUrl,
+      multiple: false,
+      sink: sink,
+      timeout: timeout,
+    );
+  }
+
+  /// Streams fresh labels of one or more packages that have not entered ORDER
+  /// yet into [sink] in one step.
+  ///
+  /// A single entry in [packageIds] returns a PDF or ZPL body; several entries
+  /// return a ZIP archive. The request accepts at most 1000 package ids. The
+  /// same safety checks as [downloadBatchLabels] apply: the label host
+  /// allowlist, the declared media type, the matching magic prefix and the
+  /// fixed 4 MiB label limit. The prefix is validated before the first byte
+  /// reaches [sink], but a cap violation or a mid-stream failure can leave
+  /// partial output, so callers that need all-or-nothing output must use
+  /// [downloadBatchLabels]. A failure of [sink] is propagated unchanged. The
+  /// method flushes [sink] but never closes it. An invalid [carrier], an empty
+  /// [packageIds], more than 1000 entries or an invalid package id throws a
+  /// [BalikobotException] with [BalikobotError.invalidRequest] before the
+  /// client sends any request. [timeout] overrides the configured request
+  /// timeout for both calls.
+  Future<LabelDownload> downloadBatchLabelsTo(
+    Carrier carrier,
+    List<String> packageIds,
+    IOSink sink, {
+    Duration? timeout,
+  }) async {
+    if (!carrier.isValid ||
+        packageIds.isEmpty ||
+        packageIds.length > _labelsPackageLimit ||
+        packageIds.any((packageId) => !_validPackageId(packageId))) {
+      throw _error(BalikobotError.invalidRequest);
+    }
+    final labelUrl = await _lookupLabelsUrl(
+      carrier,
+      packageIds,
+      timeout: timeout,
+    );
+    return _streamLabel(
+      labelUrl,
+      multiple: packageIds.length > 1,
+      sink: sink,
+      timeout: timeout,
+    );
+  }
+
+  Future<LabelDownload> _streamLabel(
+    String labelUrl, {
+    required bool multiple,
+    required IOSink sink,
+    Duration? timeout,
+  }) async {
+    final request = http.Request('GET', Uri.parse(labelUrl));
+    final http.StreamedResponse response;
+    try {
+      response = await _httpClient.send(request).timeout(timeout ?? _timeout);
+    } on TimeoutException {
+      throw _error(BalikobotError.unavailable);
+    } on IOException {
+      throw _error(BalikobotError.unavailable);
+    } on http.ClientException {
+      throw _error(BalikobotError.unavailable);
+    }
+    final statusCode = response.statusCode;
+    if (statusCode == 429 || statusCode >= 500) {
+      throw _error(BalikobotError.unavailable);
+    }
+    if (statusCode != 200) {
+      if (statusCode >= 400 && statusCode < 500) {
+        throw _error(BalikobotError.rejected);
+      }
+      throw _error(BalikobotError.invalidResponse);
+    }
+    final mediaType = _labelMediaType(response.headers['content-type']);
+    final prefix = _labelPrefix(mediaType, multiple);
+    if (prefix == null) {
+      throw _error(BalikobotError.invalidResponse);
+    }
+    final filename = _labelFilename(
+      response.headers['content-disposition'],
+      labelUrl,
+      mediaType!,
+    );
+    final body = _labelBodyStream(response, prefix, timeout ?? _timeout);
+    try {
+      await sink.addStream(body);
+      await sink.flush();
+    } on _LabelInvalidBody {
+      throw _error(BalikobotError.invalidResponse);
+    } on _LabelLimitFailure {
+      throw _error(BalikobotError.invalidResponse);
+    } on _LabelTimeoutFailure {
+      throw _error(BalikobotError.unavailable);
+    } on _LabelStreamFailure {
+      throw _error(BalikobotError.unavailable);
+    }
+    return LabelDownload(filename: filename, contentType: mediaType);
+  }
+
+  Stream<List<int>> _labelBodyStream(
+    http.StreamedResponse response,
+    String prefix,
+    Duration timeout,
+  ) async* {
+    final source = response.stream.timeout(
+      timeout,
+      onTimeout: (sink) {
+        sink
+          ..addError(const _LabelTimeoutFailure())
+          ..close();
+      },
+    );
+    final iterator = StreamIterator<List<int>>(source);
+    try {
+      final head = BytesBuilder(copy: false);
+      final pending = <int>[];
+      while (head.length < prefix.length) {
+        if (!await iterator.moveNext()) {
+          throw const _LabelInvalidBody();
+        }
+        final chunk = iterator.current;
+        final needed = prefix.length - head.length;
+        if (chunk.length <= needed) {
+          head.add(chunk);
+        } else {
+          head.add(chunk.sublist(0, needed));
+          pending.addAll(chunk.sublist(needed));
+        }
+      }
+      final headBytes = head.takeBytes();
+      if (!_hasPrefix(headBytes, prefix)) {
+        throw const _LabelInvalidBody();
+      }
+      var written = headBytes.length;
+      yield headBytes;
+      if (pending.isNotEmpty) {
+        if (written + pending.length > _labelResponseLimit) {
+          throw const _LabelLimitFailure();
+        }
+        written += pending.length;
+        yield Uint8List.fromList(pending);
+      }
+      while (await iterator.moveNext()) {
+        final chunk = iterator.current;
+        if (chunk.isEmpty) {
+          continue;
+        }
+        if (written + chunk.length > _labelResponseLimit) {
+          throw const _LabelLimitFailure();
+        }
+        written += chunk.length;
+        yield chunk;
+      }
+    } on _LabelInvalidBody {
+      rethrow;
+    } on _LabelLimitFailure {
+      rethrow;
+    } on _LabelTimeoutFailure {
+      rethrow;
+    } catch (error) {
+      throw _LabelStreamFailure(error);
+    } finally {
+      try {
+        await iterator.cancel();
+      } catch (_) {}
+    }
+  }
+
   Future<(Uint8List, String)> _fetchLabelBody(
     String labelUrl, {
     required bool multiple,

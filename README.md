@@ -76,8 +76,10 @@ The `example/main.dart` file holds the same code.
 | `labels` | `POST /{carrier}/labels` | Gets a fresh label URL for one package |
 | `orderViewLabels` | `GET /{carrier}/orderview/{order_id}` | Gets the label URL of a closed order |
 | `downloadLabel` | `GET` the label URL | Downloads the label body |
+| `downloadLabelTo` | `GET` the label URL | Streams the label body into an `IOSink` |
 | `downloadLabelPdf` | `POST /{carrier}/labels` and label download | Downloads one label and requires a PDF body |
 | `downloadBatchLabels` | `POST /{carrier}/labels` and label download | Downloads the labels of one to 1000 packages |
+| `downloadBatchLabelsTo` | `POST /{carrier}/labels` and label download | Streams the labels of one to 1000 packages |
 | `parseTrackingNotifications` | none | Parses the raw body of a tracking webhook |
 | `trackStatus` | `POST /{carrier}/trackstatus` | Reads the tracking status of one package |
 | `trackStatusStream` | `POST /{carrier}/trackstatus` polls | Emits changed tracking statuses until stopped |
@@ -196,6 +198,36 @@ Other media types, such as ZPL, throw a `BalikobotException` with
 `BalikobotError.invalidResponse`. Use `labels` and `downloadLabel` when you
 need the media type.
 
+### Streaming labels
+
+`downloadLabelTo` and `downloadBatchLabelsTo` stream a label body into an
+`IOSink` instead of returning the bytes. They keep every safety property of the
+buffered calls: the label host allowlist, the declared media type, the PDF, ZPL
+and ZIP magic prefix check, and the fixed 4 MiB label limit. The host allowlist
+and the prefix check run before the first byte reaches the sink, and each body
+stops at the limit while it is streamed.
+
+```dart
+final sink = File('label.pdf').openWrite();
+try {
+  final download = await client.downloadLabelTo(labelUrl, sink);
+  print('${download.filename} (${download.contentType})');
+} finally {
+  await sink.close();
+}
+```
+
+The methods return a `LabelDownload` with the body file name and the declared
+media type. The file name comes from the `Content-Disposition` header, from the
+last path segment of the label URL or from the media type, and it never contains
+a path separator or a control character. The method flushes the sink but does
+not close it.
+
+A rejected host or prefix writes nothing. A cap violation or a mid-stream
+failure can leave partial output, so use `downloadLabel` or
+`downloadBatchLabels` when the output must be all-or-nothing. A failure of the
+sink is propagated unchanged, so a closed or full sink reports its own error.
+
 ## Tracking webhooks
 
 `parseTrackingNotifications` parses the raw JSON body of a Balíkobot tracking
@@ -236,9 +268,9 @@ lets a pending interval finish before the stream closes.
 
 The client reads every JSON body with a hard limit of 8 MiB. Set
 `Config.maxResponseBytes` to change the limit. Single and batch label
-downloads use a fixed limit of 4 MiB. The client refuses redirects and compares
-the response `Content-Type` with the expected media type before it decodes the
-body.
+downloads, including the streaming methods, use a fixed limit of 4 MiB applied
+while the body arrives. The client refuses redirects and compares the response
+`Content-Type` with the expected media type before it decodes the body.
 
 ## Account mode
 

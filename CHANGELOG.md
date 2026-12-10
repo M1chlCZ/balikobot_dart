@@ -1,3 +1,12 @@
+## Unreleased
+
+- Added `downloadLabelTo` and `downloadBatchLabelsTo`, which stream a label
+  body into an `IOSink` and return a `LabelDownload` with the file name and the
+  declared media type. The label host allowlist and the magic prefix check run
+  before the first byte, the fixed 4 MiB label limit is enforced while the body
+  arrives, and a sink failure is propagated unchanged.
+- `downloadLabel` and `downloadBatchLabels` keep their signatures and behavior.
+
 ## 0.4.1
 
 - The README and the branch path helper document that `ZIPCODES` is not
