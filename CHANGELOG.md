@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.0
 
 - Added `downloadLabelTo` and `downloadBatchLabelsTo`, which stream a label
   body into an `IOSink` and return a `LabelDownload` with the file name and the
